@@ -184,7 +184,8 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
   min-height: clamp(64px, 10.5dvh, 96px);
   font-size: 34px;
 }
-#keypad .key[data-key="0"] { grid-column: 1 / -1; }
+#key-back { background: #e8e8e8; color: #555; border-color: #ccc; font-size: 26px; }
+.key-space { display: block; }
 .nav {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -386,7 +387,9 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
       <button class="key" data-key="1">1</button>
       <button class="key" data-key="2">2</button>
       <button class="key" data-key="3">3</button>
+      <button id="key-back" aria-label="1つ けす">⌫</button>
       <button class="key" data-key="0">0</button>
+      <span class="key-space"></span>
     </div>
     <div id="feedback">
       <div id="fb-title"></div>
@@ -888,6 +891,13 @@ function pressKey(d) {
   if (input.length === q.len) submit();
 }
 
+function pressBack() {
+  if (waiting) return;
+  if (input === '') return;
+  input = input.slice(0, -1);
+  renderAnswer();
+}
+
 /* ---------- 練習：計算のコツ（画面に出している順の a × b で書く） ---------- */
 function tipText(a, b) {
   if (a >= 10 && b >= 10) {
@@ -988,6 +998,7 @@ document.getElementById('btn-quit').addEventListener('click', function () {
 document.querySelectorAll('.key').forEach(function (btn) {
   btn.addEventListener('click', function () { pressKey(btn.dataset.key); });
 });
+document.getElementById('key-back').addEventListener('click', pressBack);
 document.getElementById('btn-next').addEventListener('click', nextQuestion);
 
 // キーボード：練習画面のときだけ働く
@@ -998,6 +1009,9 @@ document.addEventListener('keydown', function (e) {
   if (/^[0-9]$/.test(e.key)) {
     e.preventDefault();
     pressKey(e.key);
+  } else if (e.key === 'Backspace') {
+    e.preventDefault();
+    pressBack();
   } else if (e.key === 'Enter') {
     e.preventDefault();
     if (document.getElementById('feedback').style.display === 'block') {
