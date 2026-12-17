@@ -116,16 +116,25 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
 }
 #answer {
   font-size: 40px;
-  text-align: center;
-  min-height: 60px;
-  background: #fff;
-  border: 2px solid #ff9f1c;
-  border-radius: 8px;
-  margin: 4px auto;
-  width: 100%;
-  max-width: 200px;
-  box-sizing: border-box;
+  display: flex;
+  justify-content: center;
+  gap: 10px;
+  border: none;
+  background: transparent;
+  max-width: none;
 }
+.slot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.2em;
+  height: 1.5em;
+  background: #fff;
+  border: 2px solid #ddd;
+  border-bottom: 5px solid #ff9f1c;
+  border-radius: 8px;
+}
+.slot.filled { border-color: #ff9f1c; }
 #timer, #streak { text-align: center; font-size: 16px; min-height: 24px; }
 #streak { color: #ff9f1c; letter-spacing: 4px; }
 #result {
@@ -162,11 +171,10 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
   margin: 0;
 }
 #keypad button {
-  min-height: clamp(60px, 9dvh, 84px);
-  font-size: 30px;
+  min-height: clamp(64px, 10.5dvh, 96px);
+  font-size: 34px;
 }
-#keypad #key-ok { background: #ff9f1c; color: #fff; border-color: #e07000; font-size: 18px; white-space: nowrap; padding: 10px 2px; }
-#keypad #key-del { background: #eee; font-size: 20px; }
+#keypad .key[data-key="0"] { grid-column: 1 / -1; }
 .nav {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -198,7 +206,7 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
 }
 #practice-pad {
   flex: 0 0 auto;
-  min-height: calc(4 * clamp(60px, 9dvh, 84px) + 30px);
+  min-height: calc(4 * clamp(64px, 10.5dvh, 96px) + 30px);
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -330,9 +338,7 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
       <button class="key" data-key="1">1</button>
       <button class="key" data-key="2">2</button>
       <button class="key" data-key="3">3</button>
-      <button id="key-del">けす</button>
       <button class="key" data-key="0">0</button>
-      <button id="key-ok">けってい</button>
     </div>
     <div id="feedback">
       <div id="fb-title"></div>
@@ -700,11 +706,11 @@ function nextQuestion() {
   let b = pair[1];
   if (Math.random() < 0.5) { const t = a; a = b; b = t; }
   const key = keyOf(a, b);
-  q = { a: a, b: b, key: key };
+  q = { a: a, b: b, key: key, len: String(a * b).length };
   lastKey = key;
   input = '';
   document.getElementById('question').textContent = a + ' × ' + b + ' =';
-  document.getElementById('answer').textContent = '?';
+  renderAnswer();
   const s = recOf(key).s;
   document.getElementById('streak').textContent = '●'.repeat(s) + '○'.repeat(3 - s);
   startTime = performance.now();
@@ -726,17 +732,26 @@ function updateTimer() {
 setInterval(updateTimer, 100);
 
 /* ---------- 練習：入力 ---------- */
-function pressKey(d) {
-  if (waiting) return;
-  if (input.length >= 3) return;
-  input += d;
-  document.getElementById('answer').textContent = input === '' ? '?' : input;
+function renderAnswer() {
+  const box = document.getElementById('answer');
+  box.innerHTML = '';
+  for (let i = 0; i < q.len; i++) {
+    const slot = document.createElement('span');
+    slot.className = 'slot';
+    if (i < input.length) {
+      slot.textContent = input[i];
+      slot.classList.add('filled');
+    }
+    box.appendChild(slot);
+  }
 }
 
-function delKey() {
+function pressKey(d) {
   if (waiting) return;
-  input = input.slice(0, -1);
-  document.getElementById('answer').textContent = input === '' ? '?' : input;
+  if (input.length >= q.len) return;
+  input += d;
+  renderAnswer();
+  if (input.length === q.len) submit();
 }
 
 /* ---------- 練習：計算のコツ（画面に出している順の a × b で書く） ---------- */
@@ -806,8 +821,6 @@ function submit() {
 document.querySelectorAll('.key').forEach(function (btn) {
   btn.addEventListener('click', function () { pressKey(btn.dataset.key); });
 });
-document.getElementById('key-del').addEventListener('click', delKey);
-document.getElementById('key-ok').addEventListener('click', submit);
 document.getElementById('btn-next').addEventListener('click', nextQuestion);
 
 // キーボード：練習画面のときだけ働く
@@ -818,15 +831,10 @@ document.addEventListener('keydown', function (e) {
   if (/^[0-9]$/.test(e.key)) {
     e.preventDefault();
     pressKey(e.key);
-  } else if (e.key === 'Backspace') {
-    e.preventDefault();
-    delKey();
   } else if (e.key === 'Enter') {
     e.preventDefault();
     if (document.getElementById('feedback').style.display === 'block') {
       nextQuestion();
-    } else {
-      submit();
     }
   }
 });
