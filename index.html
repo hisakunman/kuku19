@@ -274,9 +274,9 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
 #res-timeup { color: #d33; font-weight: bold; }
 #res-timeup:empty { display: none; }
 .res-buttons { justify-content: center; }
-#btn-again { background: #ff9f1c; color: #fff; border-color: #e07000; font-size: 22px; min-height: 64px; flex: 1; }
-#btn-quit { font-size: 18px; min-height: 64px; }
-#btn-history { font-size: 16px; min-height: 64px; }
+#btn-again { background: #ff9f1c; color: #fff; border-color: #e07000; font-size: 22px; min-height: 64px; flex: 1; white-space: nowrap; font-size: clamp(17px, 5.5vw, 22px); padding: 0 8px; }
+#btn-quit { font-size: 18px; min-height: 64px; flex: 0 0 auto; padding: 0 12px; }
+#btn-history { font-size: 16px; min-height: 64px; flex: 0 0 auto; padding: 0 12px; }
 
 /* ---------- きろく 画面 ---------- */
 #hist-title { color: #e07000; font-size: 22px; text-align: center; }
@@ -284,6 +284,7 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
 #hist-list li { background: #fff; border-radius: 8px; padding: 10px 12px; margin: 6px 0; font-size: 18px; }
 #hist-list li.start { color: #888; }
 .player-hist { font-size: 14px; background: #fff8e0; padding: 6px 8px; }
+#screen-history .row { position: sticky; bottom: 0; background: #fff8e7; padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); }
 
 /* ---------- ぜんぶクリアの おいわい 画面 ---------- */
 #screen-congrats { text-align: center; padding-top: 40px; }
