@@ -295,6 +295,23 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
 .player-hist { font-size: 14px; background: #fff8e0; padding: 6px 8px; }
 #screen-history .row { position: sticky; bottom: 0; background: #fff8e7; padding: 8px 0 calc(8px + env(safe-area-inset-bottom)); }
 
+/* ---------- れんしゅう（単語カード）画面 ---------- */
+.cards-h { color: #e07000; font-size: 22px; text-align: center; }
+.group-btn { display: block; width: 100%; min-height: 64px; margin: 8px 0; font-size: 22px; font-weight: bold; border-radius: 12px; }
+.group-btn small { display: block; font-size: 14px; font-weight: normal; color: #666; }
+#screen-cards.active { display: flex; flex-direction: column; height: 100dvh; box-sizing: border-box; padding-top: calc(8px + env(safe-area-inset-top)); padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+#cards-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+#btn-cards-stop { font-size: 15px; min-height: 40px; padding: 4px 14px; background: #f4f4f4; color: #666; }
+#card-count { font-size: 18px; font-weight: bold; color: #e07000; }
+#card { flex: 1; width: 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 16px; border-radius: 16px; background: #fff; border: 2px solid #ffcf8a; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+#card-q { font-size: clamp(40px, 13vw, 64px); font-weight: bold; white-space: nowrap; }
+#card-a { font-size: clamp(48px, 16vw, 80px); font-weight: bold; color: #e07000; min-height: 1.2em; visibility: hidden; }
+#card.open #card-a { visibility: visible; }
+#card-hint { font-size: 15px; color: #888; }
+#btn-cards-again { display: block; width: 100%; min-height: 64px; margin: 12px 0; font-size: 24px; background: #ff9f1c; color: #fff; border-color: #e07000; }
+#screen-cards-end .row button { flex: 1; min-height: 56px; font-size: 18px; }
+#cards-end-text { text-align: center; font-size: 18px; }
+
 /* ---------- ぜんぶクリアの おいわい 画面 ---------- */
 #screen-congrats { text-align: center; padding-top: 40px; }
 #screen-congrats h1 { font-size: 26px; line-height: 1.5; color: #e07000; }
@@ -462,6 +479,27 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
   <button id="btn-mode-cards" class="mode-btn">れんしゅう<small>カードで おぼえる</small></button>
   <button id="btn-mode-game" class="mode-btn">ゲーム<small>おぼえたか ためす</small></button>
   <div class="row"><button id="btn-mode-history">きろく</button><button id="btn-mode-back">ひとを かえる</button></div>
+</section>
+
+<!-- れんしゅう（単語カード）：グループを えらぶ -->
+<section class="screen" id="screen-groups">
+  <h2 class="cards-h">グループを えらぶ</h2>
+  <div id="group-list"></div>
+  <div class="row"><button id="btn-groups-back">もどる</button></div>
+</section>
+
+<!-- れんしゅう（単語カード）：カード -->
+<section class="screen" id="screen-cards">
+  <div id="cards-top"><button id="btn-cards-stop">やめる</button><span id="card-count"></span></div>
+  <button id="card"><span id="card-q"></span><span id="card-a"></span><span id="card-hint"></span></button>
+</section>
+
+<!-- れんしゅう（単語カード）：おしまい -->
+<section class="screen" id="screen-cards-end">
+  <h2 class="cards-h">おしまい！</h2>
+  <p id="cards-end-text"></p>
+  <button id="btn-cards-again">もういちど</button>
+  <div class="row"><button id="btn-cards-groups">べつの グループ</button><button id="btn-cards-quit">おわる</button></div>
 </section>
 
 <!-- 6. きろく -->
@@ -1169,8 +1207,107 @@ function showMode() {
   show('screen-mode');
 }
 
-// れんしゅう（単語カード）… 中身は次の依頼で作る
-function startCards() {}
+/* ---------- れんしゅう（単語カード） ---------- */
+// rec・位・きろく・localStorage には一切さわらない
+const GROUPS = [[10, 11], [12, 13], [14, 15], [16, 17], [18, 19]];
+let cards = null;
+const lastOrder = {}; // グループごとに前回の並びを 'a-b,a-b,...' で覚える
+
+// PAIRS のうち Math.max(a, b) が GROUPS[g] に入るものを、[小さい数, 大きい数] で返す
+function cardGroup(g) {
+  const lo = GROUPS[g][0];
+  const hi = GROUPS[g][1];
+  return PAIRS.filter(function (p) {
+    return Math.max(p[0], p[1]) >= lo && Math.max(p[0], p[1]) <= hi;
+  }).map(function (p) {
+    return [Math.min(p[0], p[1]), Math.max(p[0], p[1])];
+  });
+}
+
+function orderKey(list) {
+  return list.map(function (p) { return p[0] + '-' + p[1]; }).join(',');
+}
+
+function startCards() {
+  const list = document.getElementById('group-list');
+  list.innerHTML = '';
+  for (let g = 0; g < GROUPS.length; g++) {
+    const n = cardGroup(g).length;
+    const btn = document.createElement('button');
+    btn.className = 'group-btn';
+    btn.dataset.g = String(g);
+    btn.textContent = `グループ${g + 1}`;
+    const small = document.createElement('small');
+    small.textContent = `${GROUPS[g][0]}と${GROUPS[g][1]}のだん ・ ${n}くみ`;
+    btn.appendChild(small);
+    btn.addEventListener('click', function () { startGroup(g); });
+    list.appendChild(btn);
+  }
+  show('screen-groups');
+}
+
+function startGroup(g) {
+  let list = cardGroup(g);
+  // 前回の並びとちがうまで、Fisher–Yates でシャッフルし直す
+  do {
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = list[i]; list[i] = list[j]; list[j] = t;
+    }
+  } while (orderKey(list) === lastOrder[g]);
+  lastOrder[g] = orderKey(list);
+  cards = { g: g, list: list, i: 0 };
+  renderCard();
+  show('screen-cards');
+}
+
+function renderCard() {
+  const p = cards.list[cards.i];
+  document.getElementById('card-q').textContent = `${p[0]} × ${p[1]} =`;
+  document.getElementById('card-a').textContent = p[0] * p[1];
+  document.getElementById('card').classList.remove('open');
+  document.getElementById('card-hint').textContent = 'おして こたえを みる';
+  document.getElementById('card-count').textContent = `${cards.i + 1} / ${cards.list.length}くみ`;
+}
+
+function showCardsEnd() {
+  const g = cards.g;
+  const list = cards.list;
+  document.getElementById('cards-end-text').textContent =
+    `グループ${g + 1}（${GROUPS[g][0]}と${GROUPS[g][1]}のだん） ${list.length}くみ おわったよ`;
+  show('screen-cards-end');
+}
+
+// カードを押す：1回目で答え、2回目で次へ
+document.getElementById('card').addEventListener('click', function () {
+  if (!cards) return;
+  const el = document.getElementById('card');
+  if (!el.classList.contains('open')) {
+    el.classList.add('open');
+    document.getElementById('card-hint').textContent = 'おして つぎへ';
+  } else {
+    cards.i += 1;
+    if (cards.i >= cards.list.length) {
+      showCardsEnd();
+    } else {
+      renderCard();
+    }
+  }
+});
+
+document.getElementById('btn-cards-again').addEventListener('click', function () {
+  startGroup(cards.g);
+});
+document.getElementById('btn-cards-groups').addEventListener('click', function () {
+  startCards();
+});
+function quitCards() {
+  cards = null;
+  showMode();
+}
+document.getElementById('btn-cards-quit').addEventListener('click', quitCards);
+document.getElementById('btn-cards-stop').addEventListener('click', quitCards);
+document.getElementById('btn-groups-back').addEventListener('click', quitCards);
 
 document.getElementById('btn-mode-game').addEventListener('click', function () {
   startPractice();
