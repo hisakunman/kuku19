@@ -10,7 +10,14 @@
 /* ---------- 基本 ---------- */
 *, *::before, *::after { box-sizing: border-box; }
 
-html, body { margin: 0; padding: 0; }
+html, body {
+  margin: 0;
+  padding: 0;
+  overscroll-behavior: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
 
 body {
   background: #fff8e7;
@@ -38,7 +45,13 @@ button {
   background: #fff;
   border: 2px solid #ddd;
   color: #333;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  transition: transform 0.05s, filter 0.05s;
 }
+button.pressed { transform: scale(0.95); filter: brightness(0.85); }
+#keypad .key.pressed { background: #ffe0b3; border-color: #ff9f1c; }
 
 .row {
   display: flex;
@@ -670,6 +683,10 @@ function submit() {
       }
     }, 800);
   } else {
+    if (!correct) {
+      // 不正解のときだけ短く振動（時間オーバーの正解では振らない）
+      try { if (navigator.vibrate) navigator.vibrate(120); } catch (e) {}
+    }
     document.getElementById('keypad').style.display = 'none';
     document.getElementById('feedback').style.display = 'block';
     document.getElementById('fb-title').textContent = correct
@@ -841,6 +858,35 @@ function deletePlayer(id) {
     renderPlayers();
   });
 }
+
+/* ---------- スマホ操作まわりの対策 ---------- */
+// 押したときの手ごたえ（クラスを付けて CSS で見た目を替える）
+function clearPressed() {
+  document.querySelectorAll('button.pressed').forEach(function (b) {
+    b.classList.remove('pressed');
+  });
+}
+document.addEventListener('pointerdown', function (e) {
+  const btn = e.target.closest && e.target.closest('button');
+  if (btn) btn.classList.add('pressed');
+});
+document.addEventListener('pointerup', clearPressed);
+document.addEventListener('pointercancel', clearPressed);
+document.addEventListener('pointerout', function (e) {
+  if (e.target.closest && e.target.closest('button')) clearPressed();
+});
+
+// 長押しで出るメニューを抑止（入力欄は除く）
+document.addEventListener('contextmenu', function (e) {
+  if (e.target.tagName !== 'INPUT') e.preventDefault();
+});
+
+// 名前の入力欄：スマホのキーボードに隠れないように少し待って見せる
+document.getElementById('new-name').addEventListener('focus', function () {
+  setTimeout(function () {
+    document.getElementById('new-name').scrollIntoView({ block: 'center' });
+  }, 300);
+});
 
 /* ---------- イベントと起動 ---------- */
 document.getElementById('btn-add').addEventListener('click', addPlayer);
