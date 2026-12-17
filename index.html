@@ -63,6 +63,16 @@ button {
 #question { font-size: 40px; }
 #answer { font-size: 40px; }
 #feedback { display: none; }
+#fb-title { font-size: 22px; margin-top: 8px; }
+#tip {
+  font-size: 16px;
+  line-height: 1.6;
+  margin: 8px 0;
+  padding: 8px;
+  background: #fff;
+  border-radius: 8px;
+  word-break: break-all;
+}
 
 #keypad {
   display: grid;
@@ -102,6 +112,9 @@ button {
   padding: 2px 6px;
   margin: 2px;
 }
+
+/* ---------- せってい 画面 ---------- */
+.limit-btn.selected { background: #ff9f1c; color: #fff; border-color: #e07000; }
 
 /* ---------- 確認の画面 ---------- */
 #confirm {
@@ -440,6 +453,17 @@ function delKey() {
   document.getElementById('answer').textContent = input === '' ? '?' : input;
 }
 
+/* ---------- 練習：計算のコツ（画面に出している順の a × b で書く） ---------- */
+function tipText(a, b) {
+  if (a >= 10 && b >= 10) {
+    return `(${a}+${b % 10})×10 + ${a % 10}×${b % 10} = ${(a + b % 10) * 10} + ${(a % 10) * (b % 10)} = ${a * b}`;
+  }
+  // 片方が1けた：s を1けたのほう、t を10以上のほうとして
+  const s = Math.min(a, b);
+  const t = Math.max(a, b);
+  return `${t}を 10と${t - 10}に わけると ${s}×10=${s * 10}、${s}×${t - 10}=${s * (t - 10)}、${s * 10}+${s * (t - 10)}=${a * b}`;
+}
+
 /* ---------- 練習：判定 ---------- */
 function submit() {
   if (waiting || input === '') return;
@@ -463,14 +487,20 @@ function submit() {
   if (correct && inTime) {
     document.getElementById('result').textContent = r.c ? 'クリア！ もう でないよ' : 'せいかい！';
     document.getElementById('streak').textContent = '●'.repeat(r.s) + '○'.repeat(3 - r.s);
-    setTimeout(nextQuestion, 800);
+    const shown = q;
+    setTimeout(function () {
+      if (q === shown && waiting &&
+          document.getElementById('screen-practice').classList.contains('active')) {
+        nextQuestion();
+      }
+    }, 800);
   } else {
     document.getElementById('keypad').style.display = 'none';
     document.getElementById('feedback').style.display = 'block';
     document.getElementById('fb-title').textContent = correct
       ? 'せいかい！ でも じかん オーバー'
       : 'ざんねん！ こたえは ' + (q.a * q.b);
-    document.getElementById('tip').textContent = '';
+    document.getElementById('tip').textContent = tipText(q.a, q.b);
   }
 }
 
@@ -519,11 +549,43 @@ function startPractice() {
   nextQuestion();
 }
 
-// ここまでで使わない（表などの画面から練習にもどるとき用）
+// 表・せっていなどの画面から練習にもどるとき用
 function resumePractice() {
   show('screen-practice');
-  if (!waiting) startTime = performance.now(); // よそを見ていた時間を数えない
+  if (waiting) {
+    // 正解のあと次の問題へ進む前によそへ行っていたときは、ここで次の問題を出す
+    if (document.getElementById('feedback').style.display !== 'block') nextQuestion();
+  } else {
+    startTime = performance.now(); // よそを見ていた時間を数えない
+  }
 }
+
+/* ---------- せってい ---------- */
+function renderSettings() {
+  const p = currentPlayer();
+  document.querySelectorAll('.limit-btn').forEach(function (btn) {
+    if (p && Number(btn.dataset.sec) === p.limit) {
+      btn.classList.add('selected');
+    } else {
+      btn.classList.remove('selected');
+    }
+  });
+}
+
+document.getElementById('nav-settings').addEventListener('click', function () {
+  renderSettings();
+  show('screen-settings');
+});
+document.querySelectorAll('.limit-btn').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    const p = currentPlayer();
+    if (!p) return;
+    p.limit = Number(btn.dataset.sec);
+    savePlayers();
+    renderSettings();
+  });
+});
+document.getElementById('btn-settings-back').addEventListener('click', resumePractice);
 
 /* ---------- 確認の画面 ---------- */
 let confirmYesAction = null;
