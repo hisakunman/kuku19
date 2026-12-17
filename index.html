@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#ff9f1c">
 <title>19×19 かけざん</title>
 <link rel="manifest" href="manifest.json">
 <style>
@@ -758,5 +759,6 @@ loadPlayers();
 renderPlayers();
 show('screen-players');
 </script>
+<script>if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js'); }</script>
 </body>
 </html>
