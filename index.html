@@ -276,6 +276,14 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
 .res-buttons { justify-content: center; }
 #btn-again { background: #ff9f1c; color: #fff; border-color: #e07000; font-size: 22px; min-height: 64px; flex: 1; }
 #btn-quit { font-size: 18px; min-height: 64px; }
+#btn-history { font-size: 16px; min-height: 64px; }
+
+/* ---------- きろく 画面 ---------- */
+#hist-title { color: #e07000; font-size: 22px; text-align: center; }
+#hist-list { list-style: none; padding: 0; margin: 8px 0; }
+#hist-list li { background: #fff; border-radius: 8px; padding: 10px 12px; margin: 6px 0; font-size: 18px; }
+#hist-list li.start { color: #888; }
+.player-hist { font-size: 14px; background: #fff8e0; padding: 6px 8px; }
 
 /* ---------- ぜんぶクリアの おいわい 画面 ---------- */
 #screen-congrats { text-align: center; padding-top: 40px; }
@@ -437,7 +445,14 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
   </div>
 </section>
 
-<!-- 5. 成績 -->
+<!-- 5. きろく -->
+<section class="screen" id="screen-history">
+  <h2 id="hist-title"></h2>
+  <ul id="hist-list"></ul>
+  <div class="row"><button id="btn-history-back">もどる</button></div>
+</section>
+
+<!-- 6. 成績 -->
 <section class="screen" id="screen-result">
   <h2>けっか</h2>
   <div id="res-timeup"></div>
@@ -449,6 +464,7 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
   <div class="row res-buttons">
     <button id="btn-again">もういちど</button>
     <button id="btn-quit">おわる</button>
+    <button id="btn-history">きろく</button>
   </div>
 </section>
 
@@ -541,6 +557,79 @@ function saveRec(id, rec) {
   } catch (e) { /* 失敗してもメモリ上の記録で続ける */ }
 }
 
+/* ---------- 日付の記録 ---------- */
+function todayStr() {
+  const d = new Date();
+  const mo = String(d.getMonth() + 1).padStart(2, '0');
+  const da = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mo}-${da}`;
+}
+
+function loadHist(id) {
+  try {
+    const raw = JSON.parse(localStorage.getItem('kuku19-hist-' + id));
+    if (!Array.isArray(raw)) return null;
+    const seen = {};
+    const out = [];
+    for (const e of raw) {
+      if (!e || typeof e !== 'object') continue;
+      if (typeof e.r !== 'number' || !Number.isInteger(e.r) || e.r < 0 || e.r > 18) continue;
+      if (typeof e.d !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(e.d)) continue;
+      if (seen[e.r]) continue;
+      seen[e.r] = true;
+      out.push({ r: e.r, d: e.d });
+    }
+    return out;
+  } catch (e) { return null; }
+}
+
+function saveHist(id, h) {
+  try {
+    localStorage.setItem('kuku19-hist-' + id, JSON.stringify(h));
+  } catch (e) { /* 失敗しても何もしない */ }
+}
+
+// 記録が無ければ、その日のスタート（今の位が0より上なら其方も足す）
+function ensureHist(id) {
+  let h = loadHist(id);
+  if (!h || !h.some(function (e) { return e.r === 0; })) {
+    h = [{ r: 0, d: todayStr() }];
+    const cur = rankIndex(countCleared(loadRec(id)));
+    if (cur > 0) h.push({ r: cur, d: todayStr() });
+    saveHist(id, h);
+  }
+  return h;
+}
+
+/* ---------- きろく 画面 ---------- */
+let histFrom = null;
+function showHistory(id, from) {
+  const p = data.players.find(function (x) { return x.id === id; });
+  document.getElementById('hist-title').textContent = p ? `${p.name}さんの きろく` : 'きろく';
+  const h = ensureHist(id).slice();
+  h.sort(function (a, b) {
+    if (a.d !== b.d) return a.d < b.d ? 1 : -1; // d は新しい順
+    return b.r - a.r; // 同じ日なら r の大きい順
+  });
+  const list = document.getElementById('hist-list');
+  list.innerHTML = '';
+  for (const e of h) {
+    const parts = e.d.split('-');
+    const mo = parseInt(parts[1], 10);
+    const da = parseInt(parts[2], 10);
+    let text = `${RANKS[e.r].name} ${mo}月${da}日`;
+    const li = document.createElement('li');
+    if (e.r === 0) {
+      text += ' スタート';
+      li.className = 'start';
+    }
+    li.textContent = text;
+    list.appendChild(li);
+  }
+  histFrom = from;
+  show('screen-history');
+}
+
 /* ---------- 一覧 ---------- */
 function renderPlayers() {
   const list = document.getElementById('player-list');
@@ -556,11 +645,16 @@ function renderPlayers() {
     rankSpan.textContent = RANKS[rankIndex(countCleared(loadRec(p.id)))].name;
     pick.appendChild(rankSpan);
     pick.addEventListener('click', function () { pickPlayer(p.id); });
+    const histBtn = document.createElement('button');
+    histBtn.className = 'player-hist';
+    histBtn.textContent = 'きろく';
+    histBtn.addEventListener('click', function () { showHistory(p.id, 'screen-players'); });
     const del = document.createElement('button');
     del.className = 'player-del';
     del.textContent = 'けす';
     del.addEventListener('click', function () { deletePlayer(p.id); });
     row.appendChild(pick);
+    row.appendChild(histBtn);
     row.appendChild(del);
     list.appendChild(row);
   }
@@ -586,8 +680,10 @@ function addPlayer() {
     return;
   }
   // 同じ瞬間に登録しても id が重ならないよう、乱数も足す
-  data.players.push({ id: 'p' + Date.now() + '-' + Math.floor(Math.random() * 1e6), name: name, limit: 6, game: 50 });
+  const newId = 'p' + Date.now() + '-' + Math.floor(Math.random() * 1e6);
+  data.players.push({ id: newId, name: name, limit: 6, game: 50 });
   savePlayers();
+  saveHist(newId, [{ r: 0, d: todayStr() }]); // スタートは今日
   renderPlayers();
   input.value = '';
   msg.textContent = '';
@@ -938,10 +1034,16 @@ function submit() {
     }
   }
 
-  // 位が上がっていたらお祝いを出す
+  // 位が上がっていたらお祝いを出し、きろくを残す
   const afterRank = rankIndex(clearedCount());
-  if (afterRank > rankIndex(beforeCount)) {
+  const beforeRank = rankIndex(beforeCount);
+  if (afterRank > beforeRank) {
     showRankup(RANKS[afterRank].name);
+    const h = ensureHist(data.current);
+    for (let r = beforeRank + 1; r <= afterRank; r++) {
+      if (!h.some(function (e) { return e.r === r; })) h.push({ r: r, d: todayStr() });
+    }
+    saveHist(data.current, h);
   }
 
   waiting = true;
@@ -992,6 +1094,17 @@ document.getElementById('btn-quit').addEventListener('click', function () {
   game = null;
   renderPlayers();
   show('screen-players');
+});
+document.getElementById('btn-history').addEventListener('click', function () {
+  showHistory(data.current, 'screen-result');
+});
+document.getElementById('btn-history-back').addEventListener('click', function () {
+  if (histFrom === 'screen-result') {
+    show('screen-result');
+  } else {
+    renderPlayers();
+    show('screen-players');
+  }
 });
 
 /* ---------- 練習：イベント ---------- */
@@ -1135,6 +1248,7 @@ function resetRecord() {
   askConfirm(`${p.name}さんの きろくを ぜんぶ けして、さいしょから やりなおしますか？`, function () {
     rec = {};
     saveRec(data.current, rec); // 失敗してもメモリ上の記録で練習を続ける
+    saveHist(data.current, [{ r: 0, d: todayStr() }]); // スタートはその日
     lastKey = null;
     waiting = false;
     updateProgress();
@@ -1168,6 +1282,7 @@ function deletePlayer(id) {
     data.players = data.players.filter(function (x) { return x.id !== id; });
     try {
       localStorage.removeItem('kuku19-rec-' + id);
+      localStorage.removeItem('kuku19-hist-' + id);
     } catch (e) { /* 失敗してもそのまま */ }
     if (data.current === id) data.current = null;
     savePlayers();
@@ -1226,6 +1341,7 @@ document.getElementById('confirm-no').addEventListener('click', function () {
 });
 
 loadPlayers();
+data.players.forEach(function (p) { ensureHist(p.id); }); // 記録が無い人は、今日がスタートの日になる
 renderPlayers();
 show('screen-players');
 </script>
