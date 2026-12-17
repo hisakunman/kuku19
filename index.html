@@ -2,7 +2,7 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ff9f1c">
 <title>19×19 かけざん</title>
 <link rel="manifest" href="manifest.json">
@@ -17,11 +17,14 @@ body {
   color: #333;
   max-width: 480px;
   margin: 0 auto;
-  padding: 8px;
+  padding: 0;
 }
 
 /* ---------- 画面の切り替え ---------- */
-.screen { display: none; }
+.screen {
+  display: none;
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+}
 .screen.active { display: block; }
 
 /* ---------- ボタン全般 ---------- */
@@ -73,20 +76,22 @@ button {
   font-size: 16px;
 }
 #question {
-  font-size: 34px; /* 320px×568px で「けってい」まで見えるように 40px→34px */
+  font-size: 40px;
   text-align: center;
   font-weight: bold;
   margin: 8px 0 0;
 }
 #answer {
-  font-size: 34px; /* 同上 */
+  font-size: 40px;
   text-align: center;
-  min-height: 52px;
+  min-height: 60px;
   background: #fff;
   border: 2px solid #ff9f1c;
   border-radius: 8px;
   margin: 4px auto;
+  width: 100%;
   max-width: 200px;
+  box-sizing: border-box;
 }
 #timer, #streak { text-align: center; font-size: 16px; min-height: 24px; }
 #streak { color: #ff9f1c; letter-spacing: 4px; }
@@ -120,12 +125,12 @@ button {
 #keypad {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-  margin: 8px 0;
+  gap: 10px;
+  margin: 0;
 }
 #keypad button {
-  min-height: 52px; /* 320px×568px で「けってい」まで見えるように 56px→52px */
-  font-size: 26px;
+  min-height: clamp(60px, 9dvh, 84px);
+  font-size: 30px;
 }
 #keypad #key-ok { background: #ff9f1c; color: #fff; border-color: #e07000; font-size: 18px; white-space: nowrap; padding: 10px 2px; }
 #keypad #key-del { background: #eee; font-size: 20px; }
@@ -133,12 +138,37 @@ button {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 6px;
+  margin-top: 6px;
 }
 .nav button {
   font-size: 14px;
   padding: 8px 2px;
-  min-height: 44px;
+  min-height: 40px;
   white-space: nowrap;
+}
+
+/* ---------- れんしゅう：スマホ縦画面・片手親指レイアウト ---------- */
+#screen-practice.active {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+  box-sizing: border-box;
+}
+#practice-top { flex: 0 0 auto; }
+#practice-q {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+#practice-pad {
+  flex: 0 0 auto;
+  min-height: calc(4 * clamp(60px, 9dvh, 84px) + 30px);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
 }
 
 /* ---------- ひょう 画面 ---------- */
@@ -197,6 +227,7 @@ button {
   align-items: center;
   justify-content: center;
   z-index: 10;
+  padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
 }
 #confirm.open { display: flex; }
 .confirm-box {
@@ -217,48 +248,54 @@ button {
 <!-- 1. ひとを えらぶ -->
 <section class="screen" id="screen-players">
   <h1>19×19 かけざん れんしゅう</h1>
-  <div id="player-list"></div>
   <div class="row">
     <input type="text" id="new-name" maxlength="6" placeholder="なまえ">
     <button id="btn-add">とうろく</button>
   </div>
   <p id="player-msg"></p>
+  <div id="player-list"></div>
 </section>
 
 <!-- 2. れんしゅう -->
 <section class="screen" id="screen-practice">
-  <div id="topbar">
-    <span id="player-name"></span>
-    <span id="progress"></span>
+  <div id="practice-top">
+    <div id="topbar">
+      <span id="player-name"></span>
+      <span id="progress"></span>
+    </div>
+    <div class="row nav">
+      <button id="nav-table">ひょう</button>
+      <button id="nav-settings">せってい</button>
+      <button id="nav-players">ひとを かえる</button>
+    </div>
   </div>
-  <div id="question"></div>
-  <div id="answer">?</div>
-  <div id="timer"></div>
-  <div id="streak"></div>
-  <div id="result"></div>
-  <div id="keypad">
-    <button class="key" data-key="7">7</button>
-    <button class="key" data-key="8">8</button>
-    <button class="key" data-key="9">9</button>
-    <button class="key" data-key="4">4</button>
-    <button class="key" data-key="5">5</button>
-    <button class="key" data-key="6">6</button>
-    <button class="key" data-key="1">1</button>
-    <button class="key" data-key="2">2</button>
-    <button class="key" data-key="3">3</button>
-    <button id="key-del">けす</button>
-    <button class="key" data-key="0">0</button>
-    <button id="key-ok">けってい</button>
+  <div id="practice-q">
+    <div id="question"></div>
+    <div id="answer">?</div>
+    <div id="timer"></div>
+    <div id="streak"></div>
+    <div id="result"></div>
   </div>
-  <div id="feedback">
-    <div id="fb-title"></div>
-    <div id="tip"></div>
-    <button id="btn-next">つぎへ</button>
-  </div>
-  <div class="row nav">
-    <button id="nav-table">ひょう</button>
-    <button id="nav-settings">せってい</button>
-    <button id="nav-players">ひとを かえる</button>
+  <div id="practice-pad">
+    <div id="keypad">
+      <button class="key" data-key="7">7</button>
+      <button class="key" data-key="8">8</button>
+      <button class="key" data-key="9">9</button>
+      <button class="key" data-key="4">4</button>
+      <button class="key" data-key="5">5</button>
+      <button class="key" data-key="6">6</button>
+      <button class="key" data-key="1">1</button>
+      <button class="key" data-key="2">2</button>
+      <button class="key" data-key="3">3</button>
+      <button id="key-del">けす</button>
+      <button class="key" data-key="0">0</button>
+      <button id="key-ok">けってい</button>
+    </div>
+    <div id="feedback">
+      <div id="fb-title"></div>
+      <div id="tip"></div>
+      <button id="btn-next">つぎへ</button>
+    </div>
   </div>
 </section>
 
