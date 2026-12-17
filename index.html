@@ -50,6 +50,10 @@ button {
   min-width: 0;
 }
 
+.player-row { display: flex; gap: 8px; margin: 6px 0; }
+.player-pick { flex: 1; font-size: 22px; }
+.player-pick.last { border: 3px solid #ff9f1c; }
+
 /* ---------- れんしゅう 画面 ---------- */
 #topbar {
   display: flex;
@@ -224,6 +228,173 @@ function show(id) {
   });
   document.getElementById(id).classList.add('active');
 }
+
+/* ---------- 保存の仕組み ---------- */
+const PLAYERS_KEY = 'kuku19-players';
+let data = { players: [], current: null };
+
+function loadPlayers() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PLAYERS_KEY));
+    const arr = Array.isArray(raw && raw.players) ? raw.players : [];
+    data.players = arr
+      .filter(function (p) {
+        return p && typeof p.id === 'string' && typeof p.name === 'string';
+      })
+      .map(function (p) {
+        if (![10, 6, 4].includes(p.limit)) p.limit = 6;
+        return { id: p.id, name: p.name, limit: p.limit };
+      });
+    data.current = data.players.some(function (p) {
+      return p.id === raw.current;
+    }) ? raw.current : null;
+  } catch (e) {
+    data = { players: [], current: null };
+  }
+}
+
+function savePlayers() {
+  try {
+    localStorage.setItem(PLAYERS_KEY, JSON.stringify(data));
+  } catch (e) { /* 失敗してもそのまま練習を続ける */ }
+}
+
+function loadRec(id) {
+  let raw = null;
+  try {
+    raw = JSON.parse(localStorage.getItem('kuku19-rec-' + id));
+  } catch (e) { raw = null; }
+  const rec = {};
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+    for (const key of Object.keys(raw)) {
+      if (!/^\d+-\d+$/.test(key)) continue;
+      const v = raw[key];
+      if (!v || typeof v !== 'object') continue;
+      if (typeof v.s !== 'number' || !Number.isInteger(v.s) || v.s < 0 || v.s > 2) continue;
+      if (typeof v.c !== 'boolean') continue;
+      if (typeof v.m !== 'number' || !Number.isInteger(v.m) || v.m < 0) continue;
+      rec[key] = { s: v.s, c: v.c, m: v.m };
+    }
+  }
+  return rec;
+}
+
+function saveRec(id, rec) {
+  try {
+    localStorage.setItem('kuku19-rec-' + id, JSON.stringify(rec));
+  } catch (e) { /* 失敗してもメモリ上の記録で続ける */ }
+}
+
+/* ---------- 一覧 ---------- */
+function renderPlayers() {
+  const list = document.getElementById('player-list');
+  list.innerHTML = '';
+  for (const p of data.players) {
+    const row = document.createElement('div');
+    row.className = 'player-row';
+    const pick = document.createElement('button');
+    pick.className = 'player-pick' + (p.id === data.current ? ' last' : '');
+    pick.textContent = p.name;
+    pick.addEventListener('click', function () { pickPlayer(p.id); });
+    const del = document.createElement('button');
+    del.className = 'player-del';
+    del.textContent = 'けす';
+    del.addEventListener('click', function () { deletePlayer(p.id); });
+    row.appendChild(pick);
+    row.appendChild(del);
+    list.appendChild(row);
+  }
+}
+
+/* ---------- 登録 ---------- */
+function addPlayer() {
+  const input = document.getElementById('new-name');
+  const name = [...input.value.trim()].slice(0, 6).join('');
+  const msg = document.getElementById('player-msg');
+  if (name === '') {
+    msg.textContent = 'なまえを いれてね';
+    return;
+  }
+  if (data.players.some(function (p) { return p.name === name; })) {
+    msg.textContent = 'おなじ なまえが あるよ';
+    return;
+  }
+  if (data.players.length >= 8) {
+    msg.textContent = '8にんまで だよ';
+    return;
+  }
+  // 同じ瞬間に登録しても id が重ならないよう、乱数も足す
+  data.players.push({ id: 'p' + Date.now() + '-' + Math.floor(Math.random() * 1e6), name: name, limit: 6 });
+  savePlayers();
+  renderPlayers();
+  input.value = '';
+  msg.textContent = '';
+}
+
+/* ---------- 選択・練習開始（仮） ---------- */
+function pickPlayer(id) {
+  data.current = id;
+  savePlayers();
+  startPractice();
+}
+
+function startPractice() {
+  const p = data.players.find(function (p) { return p.id === data.current; });
+  if (!p) return;
+  document.getElementById('player-name').textContent = p.name;
+  show('screen-practice');
+}
+
+/* ---------- 確認の画面 ---------- */
+let confirmYesAction = null;
+
+function askConfirm(text, onYes) {
+  confirmYesAction = onYes;
+  document.getElementById('confirm-text').textContent = text;
+  document.getElementById('confirm').classList.add('open');
+}
+
+function closeConfirm() {
+  document.getElementById('confirm').classList.remove('open');
+}
+
+/* ---------- 削除 ---------- */
+function deletePlayer(id) {
+  const p = data.players.find(function (p) { return p.id === id; });
+  if (!p) return;
+  askConfirm(p.name + 'さんを けしますか？', function () {
+    data.players = data.players.filter(function (x) { return x.id !== id; });
+    try {
+      localStorage.removeItem('kuku19-rec-' + id);
+    } catch (e) { /* 失敗してもそのまま */ }
+    if (data.current === id) data.current = null;
+    savePlayers();
+    renderPlayers();
+  });
+}
+
+/* ---------- イベントと起動 ---------- */
+document.getElementById('btn-add').addEventListener('click', addPlayer);
+document.getElementById('new-name').addEventListener('keydown', function (e) {
+  if (e.key === 'Enter' && !e.isComposing) addPlayer();
+});
+document.getElementById('nav-players').addEventListener('click', function () {
+  renderPlayers();
+  show('screen-players');
+});
+document.getElementById('confirm-yes').addEventListener('click', function () {
+  closeConfirm();
+  const fn = confirmYesAction;
+  confirmYesAction = null;
+  if (fn) fn();
+});
+document.getElementById('confirm-no').addEventListener('click', function () {
+  closeConfirm();
+  confirmYesAction = null;
+});
+
+loadPlayers();
+renderPlayers();
 show('screen-players');
 </script>
 </body>
