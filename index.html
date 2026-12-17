@@ -107,6 +107,12 @@ button {
 .cell-practice { background: #ffd966; }
 .cell-new { background: #ffffff; }
 
+#grid td { border: 1px solid #bbb; cursor: pointer; }
+#grid th { font-size: 9px; color: #666; }
+#grid td.picked { outline: 2px solid #e07000; outline-offset: -2px; }
+#cell-info { font-size: 28px; text-align: center; min-height: 40px; margin: 8px 0; }
+#table-progress { font-size: 18px; margin: 4px 0 8px; }
+
 .legend span {
   display: inline-block;
   padding: 2px 6px;
@@ -115,6 +121,10 @@ button {
 
 /* ---------- せってい 画面 ---------- */
 .limit-btn.selected { background: #ff9f1c; color: #fff; border-color: #e07000; }
+
+/* ---------- ぜんぶクリアの おいわい 画面 ---------- */
+#screen-congrats { text-align: center; padding-top: 40px; }
+.party { font-size: 80px; }
 
 /* ---------- 確認の画面 ---------- */
 #confirm {
@@ -188,6 +198,7 @@ button {
 
 <!-- 3. ひょう -->
 <section class="screen" id="screen-table">
+  <div id="table-progress"></div>
   <table id="grid"></table>
   <div id="cell-info"></div>
   <p class="legend">
@@ -216,6 +227,7 @@ button {
 
 <!-- 5. ぜんぶクリアの おいわい -->
 <section class="screen" id="screen-congrats">
+  <div class="party">🎉</div>
   <h1>ぜんぶ クリア！ おめでとう！</h1>
   <div class="row">
     <button id="btn-congrats-table">ひょうを みる</button>
@@ -405,13 +417,66 @@ function pickPair() {
   return pool[Math.floor(Math.random() * pool.length)];
 }
 
+/* ---------- 進み具合 ---------- */
+function clearedCount() {
+  return PAIRS.filter(function (p) {
+    return recOf(keyOf(p[0], p[1])).c;
+  }).length;
+}
+
+function updateProgress() {
+  const text = `クリア ${clearedCount()} / 145`;
+  document.getElementById('progress').textContent = text;
+  document.getElementById('table-progress').textContent = text;
+}
+
+/* ---------- 19×19 の表 ---------- */
+function renderTable() {
+  const grid = document.getElementById('grid');
+  grid.innerHTML = '';
+  // 1行目：空の th と 1〜19 の th
+  const head = document.createElement('tr');
+  head.appendChild(document.createElement('th'));
+  for (let n = 1; n <= 19; n++) {
+    const th = document.createElement('th');
+    th.textContent = n;
+    head.appendChild(th);
+  }
+  grid.appendChild(head);
+  // 19行：先頭に th（a）、そのあと b=1〜19 の td
+  for (let a = 1; a <= 19; a++) {
+    const tr = document.createElement('tr');
+    const th = document.createElement('th');
+    th.textContent = a;
+    tr.appendChild(th);
+    for (let b = 1; b <= 19; b++) {
+      const td = document.createElement('td');
+      td.dataset.a = a;
+      td.dataset.b = b;
+      if (a <= 9 && b <= 9) {
+        td.className = 'cell-kuku';
+      } else {
+        const r = recOf(keyOf(a, b));
+        if (r.c) td.className = 'cell-clear';
+        else if (r.s > 0 || r.m > 0) td.className = 'cell-practice';
+        else td.className = 'cell-new';
+      }
+      tr.appendChild(td);
+    }
+    grid.appendChild(tr);
+  }
+}
+
 /* ---------- 練習：問題を出す ---------- */
 function nextQuestion() {
   document.getElementById('feedback').style.display = 'none';
   document.getElementById('keypad').style.display = '';
   document.getElementById('result').textContent = '';
   const pair = pickPair();
-  if (!pair) return; // ぜんぶクリア…（後で別の画面を作る）
+  if (!pair) {
+    show('screen-congrats'); // ぜんぶクリア
+    return;
+  }
   let a = pair[0];
   let b = pair[1];
   if (Math.random() < 0.5) { const t = a; a = b; b = t; }
@@ -482,6 +547,7 @@ function submit() {
   }
   rec[q.key] = r;
   saveRec(data.current, rec);
+  updateProgress();
 
   waiting = true;
   if (correct && inTime) {
@@ -544,6 +610,7 @@ function startPractice() {
   if (!currentPlayer()) return;
   rec = loadRec(data.current);
   document.getElementById('player-name').textContent = currentPlayer().name;
+  updateProgress();
   lastKey = null;
   show('screen-practice');
   nextQuestion();
@@ -551,6 +618,10 @@ function startPractice() {
 
 // 表・せっていなどの画面から練習にもどるとき用
 function resumePractice() {
+  if (pickPair() === null) {
+    show('screen-congrats'); // ぜんぶクリア済み
+    return;
+  }
   show('screen-practice');
   if (waiting) {
     // 正解のあと次の問題へ進む前によそへ行っていたときは、ここで次の問題を出す
@@ -559,6 +630,35 @@ function resumePractice() {
     startTime = performance.now(); // よそを見ていた時間を数えない
   }
 }
+
+/* ---------- ひょう画面・お祝い画面のイベント ---------- */
+document.getElementById('grid').addEventListener('click', function (e) {
+  const td = e.target.closest('td');
+  if (!td) return;
+  const a = Number(td.dataset.a);
+  const b = Number(td.dataset.b);
+  document.getElementById('cell-info').textContent = `${a} × ${b} = ${a * b}`;
+  document.getElementById('grid').querySelectorAll('td.picked').forEach(function (t) {
+    t.classList.remove('picked');
+  });
+  td.classList.add('picked');
+});
+document.getElementById('nav-table').addEventListener('click', function () {
+  updateProgress();
+  renderTable();
+  document.getElementById('cell-info').textContent = '';
+  show('screen-table');
+});
+document.getElementById('btn-table-back').addEventListener('click', resumePractice);
+document.getElementById('btn-congrats-table').addEventListener('click', function () {
+  updateProgress();
+  renderTable();
+  show('screen-table');
+});
+document.getElementById('btn-congrats-players').addEventListener('click', function () {
+  renderPlayers();
+  show('screen-players');
+});
 
 /* ---------- せってい ---------- */
 function renderSettings() {
