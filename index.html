@@ -278,6 +278,15 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
 #btn-quit { font-size: 18px; min-height: 64px; flex: 0 0 auto; padding: 0 12px; }
 #btn-history { font-size: 16px; min-height: 64px; flex: 0 0 auto; padding: 0 12px; }
 
+/* ---------- モードの選択 画面 ---------- */
+#mode-title { color: #e07000; font-size: 24px; text-align: center; margin: 8px 0 0; }
+#mode-rank { text-align: center; font-size: 15px; color: #555; }
+.mode-btn { display: block; width: 100%; min-height: 96px; margin: 12px 0; font-size: 30px; font-weight: bold; border-radius: 12px; }
+.mode-btn small { display: block; font-size: 14px; font-weight: normal; color: #666; }
+#btn-mode-game { background: #ff9f1c; color: #fff; border-color: #e07000; }
+#btn-mode-game small { color: #fff; }
+#screen-mode .row button { flex: 1; min-height: 48px; font-size: 16px; }
+
 /* ---------- きろく 画面 ---------- */
 #hist-title { color: #e07000; font-size: 22px; text-align: center; }
 #hist-list { list-style: none; padding: 0; margin: 8px 0; }
@@ -417,7 +426,7 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
   <p class="legend">
     <span class="cell-kuku">九九</span>
     <span class="cell-clear">クリア</span>
-    <span class="cell-practice">れんしゅうちゅう</span>
+    <span class="cell-practice">とちゅう</span>
     <span class="cell-new">まだ</span>
   </p>
   <div class="row">
@@ -446,7 +455,16 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
   </div>
 </section>
 
-<!-- 5. きろく -->
+<!-- 5. モードの選択 -->
+<section class="screen" id="screen-mode">
+  <h2 id="mode-title"></h2>
+  <p id="mode-rank"></p>
+  <button id="btn-mode-cards" class="mode-btn">れんしゅう<small>カードで おぼえる</small></button>
+  <button id="btn-mode-game" class="mode-btn">ゲーム<small>おぼえたか ためす</small></button>
+  <div class="row"><button id="btn-mode-history">きろく</button><button id="btn-mode-back">ひとを かえる</button></div>
+</section>
+
+<!-- 6. きろく -->
 <section class="screen" id="screen-history">
   <h2 id="hist-title"></h2>
   <ul id="hist-list"></ul>
@@ -1093,8 +1111,7 @@ document.getElementById('btn-again').addEventListener('click', function () {
 });
 document.getElementById('btn-quit').addEventListener('click', function () {
   game = null;
-  renderPlayers();
-  show('screen-players');
+  showMode();
 });
 document.getElementById('btn-history').addEventListener('click', function () {
   showHistory(data.current, 'screen-result');
@@ -1102,6 +1119,8 @@ document.getElementById('btn-history').addEventListener('click', function () {
 document.getElementById('btn-history-back').addEventListener('click', function () {
   if (histFrom === 'screen-result') {
     show('screen-result');
+  } else if (histFrom === 'screen-mode') {
+    showMode();
   } else {
     renderPlayers();
     show('screen-players');
@@ -1138,8 +1157,34 @@ document.addEventListener('keydown', function (e) {
 function pickPlayer(id) {
   data.current = id;
   savePlayers();
-  startPractice();
+  showMode();
 }
+
+/* ---------- モードの選択 ---------- */
+function showMode() {
+  if (!currentPlayer()) return;
+  rec = loadRec(data.current);
+  document.getElementById('mode-title').textContent = `${currentPlayer().name}さん`;
+  document.getElementById('mode-rank').textContent = rankText(clearedCount());
+  show('screen-mode');
+}
+
+// れんしゅう（単語カード）… 中身は次の依頼で作る
+function startCards() {}
+
+document.getElementById('btn-mode-game').addEventListener('click', function () {
+  startPractice();
+});
+document.getElementById('btn-mode-cards').addEventListener('click', function () {
+  startCards();
+});
+document.getElementById('btn-mode-history').addEventListener('click', function () {
+  showHistory(data.current, 'screen-mode');
+});
+document.getElementById('btn-mode-back').addEventListener('click', function () {
+  renderPlayers();
+  show('screen-players');
+});
 
 function startPractice() {
   if (!currentPlayer()) return;
