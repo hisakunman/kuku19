@@ -78,6 +78,7 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
 .player-del { font-size: 14px; background: #eee; }
 
 /* ---------- れんしゅう 画面 ---------- */
+#count { text-align: center; font-size: 16px; font-weight: bold; color: #e07000; }
 #rank-info { text-align: center; font-size: 14px; color: #555; margin-bottom: 4px; }
 #rankup {
   display: none;
@@ -252,6 +253,17 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
 .limit-btn { width: 100%; font-size: 20px; }
 #btn-reset { background: #fff0f0; color: #d33; border-color: #f3b0b0; }
 .limit-btn.selected { background: #ff9f1c; color: #fff; border-color: #e07000; }
+#screen-settings .game-row { flex-direction: row; }
+.game-btn { flex: 1; font-size: 18px; }
+.game-btn.selected { background: #ff9f1c; color: #fff; border-color: #e07000; }
+
+/* ---------- 成績 画面 ---------- */
+#screen-result { text-align: center; }
+#screen-result h2 { color: #e07000; font-size: 28px; }
+#screen-result div[id^="res-"] { font-size: 20px; margin: 10px 0; }
+.res-buttons { justify-content: center; }
+#btn-again { background: #ff9f1c; color: #fff; border-color: #e07000; font-size: 22px; min-height: 64px; flex: 1; }
+#btn-quit { font-size: 18px; min-height: 64px; }
 
 /* ---------- ぜんぶクリアの おいわい 画面 ---------- */
 #screen-congrats { text-align: center; padding-top: 40px; }
@@ -287,9 +299,18 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
   #question { font-size: 32px; margin-top: 0; }
   #answer { font-size: 32px; min-height: 48px; }
   #rank-info { font-size: 12px; margin-bottom: 2px; }
+  #count { font-size: 14px; }
   #timer, #streak { font-size: 14px; min-height: 20px; }
   #result { font-size: 18px; min-height: 22px; }
   .nav button { min-height: 36px; }
+}
+
+@media (max-height: 600px) {
+  #keypad { gap: 6px; }
+  #practice-pad { min-height: calc(4 * clamp(64px, 10.5dvh, 96px) + 18px); }
+  .nav { margin-top: 4px; }
+  .nav button { min-height: 32px; padding: 4px 2px; }
+  #question { font-size: 28px; }
 }
 </style>
 </head>
@@ -320,6 +341,7 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
     </div>
   </div>
   <div id="practice-q">
+    <div id="count"></div>
     <div id="rank-info"></div>
     <div id="question"></div>
     <div id="answer">?</div>
@@ -374,13 +396,32 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
     <button class="limit-btn" data-sec="6">ふつう 6びょう</button>
     <button class="limit-btn" data-sec="4">はやい 4びょう</button>
   </div>
+  <p>1ゲームの もんだいの かず</p>
+  <div class="row game-row">
+    <button class="game-btn" data-n="10">10もん</button>
+    <button class="game-btn" data-n="30">30もん</button>
+    <button class="game-btn" data-n="50">50もん</button>
+  </div>
   <div class="row">
     <button id="btn-reset">きろくを ぜんぶ けす</button>
     <button id="btn-settings-back">もどる</button>
   </div>
 </section>
 
-<!-- 5. ぜんぶクリアの おいわい -->
+<!-- 5. 成績 -->
+<section class="screen" id="screen-result">
+  <h2>けっか</h2>
+  <div id="res-correct"></div>
+  <div id="res-time"></div>
+  <div id="res-cleared"></div>
+  <div id="res-rank"></div>
+  <div class="row res-buttons">
+    <button id="btn-again">もういちど</button>
+    <button id="btn-quit">おわる</button>
+  </div>
+</section>
+
+<!-- 6. ぜんぶクリアの おいわい -->
 <section class="screen" id="screen-congrats">
   <div class="party">🎉</div>
   <h1>ぜんぶ クリア！<br>おめでとう！</h1>
@@ -425,7 +466,8 @@ function loadPlayers() {
       })
       .map(function (p) {
         if (![10, 6, 4].includes(p.limit)) p.limit = 6;
-        return { id: p.id, name: p.name, limit: p.limit };
+        if (![10, 30, 50].includes(p.game)) p.game = 50;
+        return { id: p.id, name: p.name, limit: p.limit, game: p.game };
       });
     data.current = data.players.some(function (p) {
       return p.id === raw.current;
@@ -510,7 +552,7 @@ function addPlayer() {
     return;
   }
   // 同じ瞬間に登録しても id が重ならないよう、乱数も足す
-  data.players.push({ id: 'p' + Date.now() + '-' + Math.floor(Math.random() * 1e6), name: name, limit: 6 });
+  data.players.push({ id: 'p' + Date.now() + '-' + Math.floor(Math.random() * 1e6), name: name, limit: 6, game: 50 });
   savePlayers();
   renderPlayers();
   input.value = '';
@@ -539,6 +581,11 @@ let lastKey = null;
 let input = '';
 let startTime = 0;
 let waiting = false;
+let game = null;
+
+function startGame() {
+  game = { n: currentPlayer().game || 50, asked: 0, correct: 0, times: [], clearedAtStart: clearedCount() };
+}
 
 function currentPlayer() {
   return data.players.find(function (p) { return p.id === data.current; }) || null;
@@ -702,6 +749,10 @@ function nextQuestion() {
     show('screen-congrats'); // ぜんぶクリア
     return;
   }
+  if (game && game.asked >= game.n) {
+    showResult(); // 1ゲームの問数を答え終わった
+    return;
+  }
   let a = pair[0];
   let b = pair[1];
   if (Math.random() < 0.5) { const t = a; a = b; b = t; }
@@ -709,6 +760,9 @@ function nextQuestion() {
   q = { a: a, b: b, key: key, len: String(a * b).length };
   lastKey = key;
   input = '';
+  if (game) {
+    document.getElementById('count').textContent = `${game.asked + 1} / ${game.n}`;
+  }
   document.getElementById('question').textContent = a + ' × ' + b + ' =';
   renderAnswer();
   const s = recOf(key).s;
@@ -786,6 +840,15 @@ function submit() {
   saveRec(data.current, rec);
   updateProgress();
 
+  // 1ゲームの記録
+  if (game) {
+    game.asked += 1;
+    game.times.push(elapsed);
+    if (correct) {
+      game.correct += 1;
+    }
+  }
+
   // 位が上がっていたらお祝いを出す
   const afterRank = rankIndex(clearedCount());
   if (afterRank > rankIndex(beforeCount)) {
@@ -816,6 +879,27 @@ function submit() {
     document.getElementById('tip').textContent = tipText(q.a, q.b);
   }
 }
+
+/* ---------- 成績の画面 ---------- */
+function showResult() {
+  const avg = game.times.length
+    ? game.times.reduce(function (s, t) { return s + t; }, 0) / game.times.length
+    : 0;
+  document.getElementById('res-correct').textContent = `せいかい ${game.correct} / ${game.n}`;
+  document.getElementById('res-time').textContent = `へいきん ${avg.toFixed(1)}びょう`;
+  document.getElementById('res-cleared').textContent = `こんかい でなくなった もんだい ${clearedCount() - game.clearedAtStart}こ`;
+  document.getElementById('res-rank').textContent = rankText(clearedCount());
+  show('screen-result');
+}
+
+document.getElementById('btn-again').addEventListener('click', function () {
+  startPractice();
+});
+document.getElementById('btn-quit').addEventListener('click', function () {
+  game = null;
+  renderPlayers();
+  show('screen-players');
+});
 
 /* ---------- 練習：イベント ---------- */
 document.querySelectorAll('.key').forEach(function (btn) {
@@ -853,6 +937,7 @@ function startPractice() {
   updateProgress();
   lastKey = null;
   show('screen-practice');
+  startGame();
   nextQuestion();
 }
 
@@ -910,6 +995,13 @@ function renderSettings() {
       btn.classList.remove('selected');
     }
   });
+  document.querySelectorAll('.game-btn').forEach(function (btn) {
+    if (p && Number(btn.dataset.n) === p.game) {
+      btn.classList.add('selected');
+    } else {
+      btn.classList.remove('selected');
+    }
+  });
 }
 
 document.getElementById('nav-settings').addEventListener('click', function () {
@@ -921,6 +1013,15 @@ document.querySelectorAll('.limit-btn').forEach(function (btn) {
     const p = currentPlayer();
     if (!p) return;
     p.limit = Number(btn.dataset.sec);
+    savePlayers();
+    renderSettings();
+  });
+});
+document.querySelectorAll('.game-btn').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    const p = currentPlayer();
+    if (!p) return;
+    p.game = Number(btn.dataset.n);
     savePlayers();
     renderSettings();
   });
@@ -938,6 +1039,7 @@ function resetRecord() {
     waiting = false;
     updateProgress();
     show('screen-practice');
+    startGame();
     nextQuestion();
   });
 }
@@ -1008,6 +1110,7 @@ document.getElementById('new-name').addEventListener('keydown', function (e) {
   if (e.key === 'Enter' && !e.isComposing) addPlayer();
 });
 document.getElementById('nav-players').addEventListener('click', function () {
+  game = null; // ゲームをやめる（記録は1問ごとに保存済み）
   renderPlayers();
   show('screen-players');
 });
