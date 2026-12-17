@@ -143,6 +143,7 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
 }
 .slot.filled { border-color: #ff9f1c; }
 #timer, #streak { text-align: center; font-size: 16px; min-height: 24px; }
+#timer.low { color: #d33; font-weight: bold; }
 #streak-line { display: flex; justify-content: center; align-items: center; gap: 8px; }
 #streak { color: #ff9f1c; letter-spacing: 4px; }
 #remain { font-size: 14px; color: #888; }
@@ -269,6 +270,8 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
 #screen-result { text-align: center; }
 #screen-result h2 { color: #e07000; font-size: 28px; }
 #screen-result div[id^="res-"] { font-size: 20px; margin: 10px 0; }
+#res-timeup { color: #d33; font-weight: bold; }
+#res-timeup:empty { display: none; }
 .res-buttons { justify-content: center; }
 #btn-again { background: #ff9f1c; color: #fff; border-color: #e07000; font-size: 22px; min-height: 64px; flex: 1; }
 #btn-quit { font-size: 18px; min-height: 64px; }
@@ -339,7 +342,8 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
     <ul>
       <li>九九の つぎの かけざん 145もんを れんしゅうします</li>
       <li>3かい つづけて せいかいした もんだいは、もう でなくなります</li>
-      <li>まちがえたり、じかんが すぎたりすると、かぞえなおしです</li>
+      <li>まちがえると、かぞえなおしです</li>
+      <li>もちじかんが なくなると、ゲームは おわりです</li>
       <li>でなくなった もんだいの かずで、9きゅうから 10だんまで あがります</li>
       <li>こたえは すうじを おすだけです</li>
     </ul>
@@ -412,7 +416,7 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
 <!-- 4. せってい -->
 <section class="screen" id="screen-settings">
   <h2>せってい</h2>
-  <p>こたえる じかん</p>
+  <p>1もん あたりの じかん</p>
   <div class="row">
     <button class="limit-btn" data-sec="10">ゆっくり 10びょう</button>
     <button class="limit-btn" data-sec="6">ふつう 6びょう</button>
@@ -433,8 +437,10 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
 <!-- 5. 成績 -->
 <section class="screen" id="screen-result">
   <h2>けっか</h2>
+  <div id="res-timeup"></div>
   <div id="res-correct"></div>
   <div id="res-time"></div>
+  <div id="res-left"></div>
   <div id="res-cleared"></div>
   <div id="res-rank"></div>
   <div class="row res-buttons">
@@ -472,6 +478,7 @@ function show(id) {
   });
   document.getElementById(id).classList.add('active');
   window.scrollTo(0, 0);
+  syncClock();
 }
 
 /* ---------- 保存の仕組み ---------- */
@@ -608,7 +615,9 @@ let waiting = false;
 let game = null;
 
 function startGame() {
-  game = { n: currentPlayer().game || 50, asked: 0, correct: 0, times: [], clearedAtStart: clearedCount() };
+  const n = currentPlayer().game || 50;
+  game = { n: n, asked: 0, correct: 0, times: [], clearedAtStart: clearedCount(),
+    total: n * limitSec(), used: 0, runStart: null, over: false, timeUp: false };
 }
 
 function currentPlayer() {
@@ -799,21 +808,62 @@ function nextQuestion() {
   updateRemain(recOf(key).s, false);
   startTime = performance.now();
   waiting = false;
-  document.getElementById('timer').textContent = `のこり ${limitSec().toFixed(1)}びょう`;
+  updateTimer(); // 時計を同期して、のこりもちじかんを表示
+}
+
+/* ---------- ゲーム全体の持ち時間の時計 ---------- */
+// 時計が動くのは：練習画面表示中・ゲーム終了前・#feedback 非表示・アプリが表に出ている
+function clockRunning() {
+  return game && !game.over &&
+    document.getElementById('screen-practice').classList.contains('active') &&
+    document.getElementById('feedback').style.display !== 'block' &&
+    document.visibilityState === 'visible';
+}
+
+// 条件に応じて時計を止めたり動かし始める
+function syncClock() {
+  if (!game) return;
+  if (clockRunning()) {
+    if (game.runStart === null) game.runStart = performance.now();
+  } else if (game.runStart !== null) {
+    game.used += (performance.now() - game.runStart) / 1000;
+    game.runStart = null;
+  }
+}
+
+function timeLeft() {
+  if (!game) return 0;
+  const used = game.used + (game.runStart !== null ? (performance.now() - game.runStart) / 1000 : 0);
+  return Math.max(0, game.total - used);
+}
+
+function formatTime(sec) {
+  const s = Math.ceil(sec);
+  return s >= 60
+    ? `${Math.floor(s / 60)}ふん ${String(s % 60).padStart(2, '0')}びょう`
+    : `${s}びょう`;
 }
 
 /* ---------- 練習：時間表示（100msごと） ---------- */
 function updateTimer() {
-  if (!document.getElementById('screen-practice').classList.contains('active')) return;
-  if (waiting) return;
-  const nori = limitSec() - (performance.now() - startTime) / 1000;
-  if (nori > 0) {
-    document.getElementById('timer').textContent = 'のこり ' + nori.toFixed(1) + 'びょう';
+  syncClock();
+  if (!game || !document.getElementById('screen-practice').classList.contains('active')) return;
+  document.getElementById('timer').textContent = `のこり ${formatTime(timeLeft())}`;
+  if (timeLeft() <= game.total * 0.2) {
+    document.getElementById('timer').classList.add('low');
   } else {
-    document.getElementById('timer').textContent = 'じかん オーバー';
+    document.getElementById('timer').classList.remove('low');
   }
+  if (timeLeft() <= 0 && !game.over) endByTime();
 }
 setInterval(updateTimer, 100);
+
+// 持ち時間が切れたら、その時点でゲーム終わり
+function endByTime() {
+  game.timeUp = true;
+  waiting = true;
+  showResult();
+}
 
 /* ---------- 練習：入力 ---------- */
 function renderAnswer() {
@@ -854,12 +904,11 @@ function submit() {
   if (waiting || input === '') return;
   const elapsed = (performance.now() - startTime) / 1000;
   const correct = Number(input) === q.a * q.b;
-  const inTime = elapsed <= limitSec();
 
   const beforeCount = clearedCount();
   const old = recOf(q.key);
   const r = { s: old.s, c: old.c, m: old.m };
-  if (correct && inTime) {
+  if (correct) {
     r.s += 1;
     if (r.s === 3) { r.c = true; r.s = 0; }
   } else {
@@ -886,7 +935,7 @@ function submit() {
   }
 
   waiting = true;
-  if (correct && inTime) {
+  if (correct) {
     document.getElementById('result').textContent = r.c ? 'クリア！ もう でないよ' : 'せいかい！';
     document.getElementById('streak').textContent = '●'.repeat(r.s) + '○'.repeat(3 - r.s);
     updateRemain(r.s, r.c);
@@ -899,26 +948,28 @@ function submit() {
     }, 800);
   } else {
     updateRemain(0, false);
-    if (!correct) {
-      // 不正解のときだけ短く振動（時間オーバーの正解では振らない）
-      try { if (navigator.vibrate) navigator.vibrate(120); } catch (e) {}
-    }
+    try { if (navigator.vibrate) navigator.vibrate(120); } catch (e) {}
     document.getElementById('keypad').style.display = 'none';
     document.getElementById('feedback').style.display = 'block';
-    document.getElementById('fb-title').textContent = correct
-      ? 'せいかい！ でも じかん オーバー'
-      : 'ざんねん！ こたえは ' + (q.a * q.b);
+    document.getElementById('fb-title').textContent = 'ざんねん！ こたえは ' + (q.a * q.b);
     document.getElementById('tip').textContent = tipText(q.a, q.b);
   }
+  syncClock();
 }
 
 /* ---------- 成績の画面 ---------- */
 function showResult() {
+  game.over = true;
+  syncClock();
   const avg = game.times.length
     ? game.times.reduce(function (s, t) { return s + t; }, 0) / game.times.length
     : 0;
-  document.getElementById('res-correct').textContent = `せいかい ${game.correct} / ${game.n}`;
+  document.getElementById('res-timeup').textContent = game.timeUp
+    ? `じかんぎれ！ ${game.asked} / ${game.n}もん まで こたえたよ`
+    : '';
+  document.getElementById('res-correct').textContent = `せいかい ${game.correct} / ${game.asked}`;
   document.getElementById('res-time').textContent = `へいきん ${avg.toFixed(1)}びょう`;
+  document.getElementById('res-left').textContent = `のこりの もちじかん ${formatTime(timeLeft())}`;
   document.getElementById('res-cleared').textContent = `こんかい でなくなった もんだい ${clearedCount() - game.clearedAtStart}こ`;
   document.getElementById('res-rank').textContent = rankText(clearedCount());
   show('screen-result');
@@ -972,6 +1023,9 @@ function startPractice() {
   startGame();
   nextQuestion();
 }
+
+// アプリが表に出た／隠れたら、もちじかんの時計を止めたり動かし始める
+document.addEventListener('visibilitychange', syncClock);
 
 // 表・せっていなどの画面から練習にもどるとき用
 function resumePractice() {
