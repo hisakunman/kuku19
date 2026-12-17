@@ -143,7 +143,9 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
 }
 .slot.filled { border-color: #ff9f1c; }
 #timer, #streak { text-align: center; font-size: 16px; min-height: 24px; }
+#streak-line { display: flex; justify-content: center; align-items: center; gap: 8px; }
 #streak { color: #ff9f1c; letter-spacing: 4px; }
+#remain { font-size: 14px; color: #888; }
 #result {
   text-align: center;
   font-size: 20px;
@@ -363,7 +365,10 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
     <div id="question"></div>
     <div id="answer">?</div>
     <div id="timer"></div>
-    <div id="streak"></div>
+    <div id="streak-line">
+      <div id="streak"></div>
+      <span id="remain"></span>
+    </div>
     <div id="result"></div>
   </div>
   <div id="practice-pad">
@@ -758,6 +763,11 @@ function renderTable() {
   }
 }
 
+/* ---------- 練習：あと何回 ---------- */
+function updateRemain(s, cleared) {
+  document.getElementById('remain').textContent = cleared ? '' : `あと${3 - s}かい`;
+}
+
 /* ---------- 練習：問題を出す ---------- */
 function nextQuestion() {
   document.getElementById('feedback').style.display = 'none';
@@ -786,6 +796,7 @@ function nextQuestion() {
   renderAnswer();
   const s = recOf(key).s;
   document.getElementById('streak').textContent = '●'.repeat(s) + '○'.repeat(3 - s);
+  updateRemain(recOf(key).s, false);
   startTime = performance.now();
   waiting = false;
   document.getElementById('timer').textContent = `のこり ${limitSec().toFixed(1)}びょう`;
@@ -878,6 +889,7 @@ function submit() {
   if (correct && inTime) {
     document.getElementById('result').textContent = r.c ? 'クリア！ もう でないよ' : 'せいかい！';
     document.getElementById('streak').textContent = '●'.repeat(r.s) + '○'.repeat(3 - r.s);
+    updateRemain(r.s, r.c);
     const shown = q;
     setTimeout(function () {
       if (q === shown && waiting &&
@@ -886,6 +898,7 @@ function submit() {
       }
     }, 800);
   } else {
+    updateRemain(0, false);
     if (!correct) {
       // 不正解のときだけ短く振動（時間オーバーの正解では振らない）
       try { if (navigator.vibrate) navigator.vibrate(120); } catch (e) {}
