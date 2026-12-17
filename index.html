@@ -32,6 +32,9 @@ button {
   padding: 10px 12px;
   min-height: 44px;
   cursor: pointer;
+  background: #fff;
+  border: 2px solid #ddd;
+  color: #333;
 }
 
 .row {
@@ -51,20 +54,51 @@ button {
   min-width: 0;
 }
 
+#screen-players h1 { font-size: 24px; text-align: center; color: #e07000; }
 .player-row { display: flex; gap: 8px; margin: 6px 0; }
 .player-pick { flex: 1; font-size: 22px; }
 .player-pick.last { border: 3px solid #ff9f1c; }
+.player-del { font-size: 14px; background: #eee; }
 
 /* ---------- れんしゅう 画面 ---------- */
 #topbar {
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: 8px;
+  background: #ff9f1c;
+  color: #fff;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 16px;
 }
-#question { font-size: 40px; }
-#answer { font-size: 40px; }
+#question {
+  font-size: 34px; /* 320px×568px で「けってい」まで見えるように 40px→34px */
+  text-align: center;
+  font-weight: bold;
+  margin: 8px 0 0;
+}
+#answer {
+  font-size: 34px; /* 同上 */
+  text-align: center;
+  min-height: 52px;
+  background: #fff;
+  border: 2px solid #ff9f1c;
+  border-radius: 8px;
+  margin: 4px auto;
+  max-width: 200px;
+}
+#timer, #streak { text-align: center; font-size: 16px; min-height: 24px; }
+#streak { color: #ff9f1c; letter-spacing: 4px; }
+#result {
+  text-align: center;
+  font-size: 20px;
+  min-height: 28px;
+  color: #2a9d2a;
+  font-weight: bold;
+}
 #feedback { display: none; }
-#fb-title { font-size: 22px; margin-top: 8px; }
+#fb-title { font-size: 22px; margin-top: 8px; color: #d33; text-align: center; }
 #tip {
   font-size: 16px;
   line-height: 1.6;
@@ -72,7 +106,15 @@ button {
   padding: 8px;
   background: #fff;
   border-radius: 8px;
-  word-break: break-all;
+  overflow-wrap: anywhere;
+}
+#btn-next {
+  width: 100%;
+  background: #ff9f1c;
+  color: #fff;
+  border-color: #e07000;
+  font-size: 22px;
+  min-height: 56px;
 }
 
 #keypad {
@@ -82,8 +124,21 @@ button {
   margin: 8px 0;
 }
 #keypad button {
-  min-height: 56px;
-  font-size: 24px;
+  min-height: 52px; /* 320px×568px で「けってい」まで見えるように 56px→52px */
+  font-size: 26px;
+}
+#keypad #key-ok { background: #ff9f1c; color: #fff; border-color: #e07000; font-size: 18px; white-space: nowrap; padding: 10px 2px; }
+#keypad #key-del { background: #eee; font-size: 20px; }
+.nav {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.nav button {
+  font-size: 14px;
+  padding: 8px 2px;
+  min-height: 44px;
+  white-space: nowrap;
 }
 
 /* ---------- ひょう 画面 ---------- */
@@ -114,6 +169,7 @@ button {
 #cell-info { font-size: 28px; text-align: center; min-height: 40px; margin: 8px 0; }
 #table-progress { font-size: 18px; margin: 4px 0 8px; }
 
+.legend { font-size: 14px; }
 .legend span {
   display: inline-block;
   padding: 2px 6px;
@@ -121,10 +177,15 @@ button {
 }
 
 /* ---------- せってい 画面 ---------- */
+#screen-settings .row { flex-direction: column; }
+.limit-btn { width: 100%; font-size: 20px; }
+#btn-reset { background: #fff0f0; color: #d33; border-color: #f3b0b0; }
 .limit-btn.selected { background: #ff9f1c; color: #fff; border-color: #e07000; }
 
 /* ---------- ぜんぶクリアの おいわい 画面 ---------- */
 #screen-congrats { text-align: center; padding-top: 40px; }
+#screen-congrats h1 { font-size: 26px; line-height: 1.5; color: #e07000; }
+#screen-congrats .row { justify-content: center; }
 .party { font-size: 80px; }
 
 /* ---------- 確認の画面 ---------- */
@@ -145,6 +206,10 @@ button {
   width: min(85%, 320px);
   text-align: center;
 }
+#confirm-text { font-size: 18px; margin-bottom: 12px; }
+#confirm-yes { background: #d33; color: #fff; border-color: #b22; }
+.confirm-box .row { justify-content: center; }
+.confirm-box .row button { min-width: 96px; }
 </style>
 </head>
 <body>
@@ -190,7 +255,7 @@ button {
     <div id="tip"></div>
     <button id="btn-next">つぎへ</button>
   </div>
-  <div class="row">
+  <div class="row nav">
     <button id="nav-table">ひょう</button>
     <button id="nav-settings">せってい</button>
     <button id="nav-players">ひとを かえる</button>
@@ -215,6 +280,8 @@ button {
 
 <!-- 4. せってい -->
 <section class="screen" id="screen-settings">
+  <h2>せってい</h2>
+  <p>こたえる じかん</p>
   <div class="row">
     <button class="limit-btn" data-sec="10">ゆっくり 10びょう</button>
     <button class="limit-btn" data-sec="6">ふつう 6びょう</button>
@@ -229,7 +296,7 @@ button {
 <!-- 5. ぜんぶクリアの おいわい -->
 <section class="screen" id="screen-congrats">
   <div class="party">🎉</div>
-  <h1>ぜんぶ クリア！ おめでとう！</h1>
+  <h1>ぜんぶ クリア！<br>おめでとう！</h1>
   <div class="row">
     <button id="btn-congrats-table">ひょうを みる</button>
     <button id="btn-congrats-players">ひとを かえる</button>
@@ -254,6 +321,7 @@ function show(id) {
     s.classList.remove('active');
   });
   document.getElementById(id).classList.add('active');
+  window.scrollTo(0, 0);
 }
 
 /* ---------- 保存の仕組み ---------- */
@@ -492,10 +560,11 @@ function nextQuestion() {
   document.getElementById('streak').textContent = '●'.repeat(s) + '○'.repeat(3 - s);
   startTime = performance.now();
   waiting = false;
+  document.getElementById('timer').textContent = `のこり ${limitSec().toFixed(1)}びょう`;
 }
 
 /* ---------- 練習：時間表示（100msごと） ---------- */
-setInterval(function () {
+function updateTimer() {
   if (!document.getElementById('screen-practice').classList.contains('active')) return;
   if (waiting) return;
   const nori = limitSec() - (performance.now() - startTime) / 1000;
@@ -504,7 +573,8 @@ setInterval(function () {
   } else {
     document.getElementById('timer').textContent = 'じかん オーバー';
   }
-}, 100);
+}
+setInterval(updateTimer, 100);
 
 /* ---------- 練習：入力 ---------- */
 function pressKey(d) {
