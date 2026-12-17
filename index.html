@@ -74,9 +74,29 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
 .player-row { display: flex; gap: 8px; margin: 6px 0; }
 .player-pick { flex: 1; font-size: 22px; }
 .player-pick.last { border: 3px solid #ff9f1c; }
+.player-pick .rank { font-size: 14px; color: #e07000; margin-left: 8px; }
 .player-del { font-size: 14px; background: #eee; }
 
 /* ---------- れんしゅう 画面 ---------- */
+#rank-info { text-align: center; font-size: 14px; color: #555; margin-bottom: 4px; }
+#rankup {
+  display: none;
+  position: fixed;
+  left: 50%;
+  top: calc(env(safe-area-inset-top) + 70px);
+  transform: translateX(-50%);
+  background: #fff;
+  border: 3px solid #ff9f1c;
+  border-radius: 12px;
+  padding: 10px 16px;
+  font-size: 22px;
+  font-weight: bold;
+  color: #e07000;
+  white-space: nowrap;
+  z-index: 5;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+}
+#rankup.show { display: block; }
 #topbar {
   display: flex;
   justify-content: space-between;
@@ -174,7 +194,7 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
   min-height: 0;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: safe center;
 }
 #practice-pad {
   flex: 0 0 auto;
@@ -254,6 +274,15 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
 #confirm-yes { background: #d33; color: #fff; border-color: #b22; }
 .confirm-box .row { justify-content: center; }
 .confirm-box .row button { min-width: 96px; }
+
+@media (max-height: 700px) {
+  #question { font-size: 32px; margin-top: 0; }
+  #answer { font-size: 32px; min-height: 48px; }
+  #rank-info { font-size: 12px; margin-bottom: 2px; }
+  #timer, #streak { font-size: 14px; min-height: 20px; }
+  #result { font-size: 18px; min-height: 22px; }
+  .nav button { min-height: 36px; }
+}
 </style>
 </head>
 <body>
@@ -283,6 +312,7 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
     </div>
   </div>
   <div id="practice-q">
+    <div id="rank-info"></div>
     <div id="question"></div>
     <div id="answer">?</div>
     <div id="timer"></div>
@@ -310,6 +340,7 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
       <button id="btn-next">つぎへ</button>
     </div>
   </div>
+  <div id="rankup"></div>
 </section>
 
 <!-- 3. ひょう -->
@@ -440,6 +471,10 @@ function renderPlayers() {
     const pick = document.createElement('button');
     pick.className = 'player-pick' + (p.id === data.current ? ' last' : '');
     pick.textContent = p.name;
+    const rankSpan = document.createElement('span');
+    rankSpan.className = 'rank';
+    rankSpan.textContent = RANKS[rankIndex(countCleared(loadRec(p.id)))].name;
+    pick.appendChild(rankSpan);
     pick.addEventListener('click', function () { pickPlayer(p.id); });
     const del = document.createElement('button');
     del.className = 'player-del';
@@ -538,16 +573,80 @@ function pickPair() {
 }
 
 /* ---------- 進み具合 ---------- */
-function clearedCount() {
+// 位（19段階）。必要な数は 145 × i / 18 を切り上げた数（均等割り）
+const RANKS = [
+  { name: '9きゅう', need: 0 },
+  { name: '8きゅう', need: 9 },
+  { name: '7きゅう', need: 17 },
+  { name: '6きゅう', need: 25 },
+  { name: '5きゅう', need: 33 },
+  { name: '4きゅう', need: 41 },
+  { name: '3きゅう', need: 49 },
+  { name: '2きゅう', need: 57 },
+  { name: '1きゅう', need: 65 },
+  { name: 'しょだん', need: 73 },
+  { name: '2だん', need: 81 },
+  { name: '3だん', need: 89 },
+  { name: '4だん', need: 97 },
+  { name: '5だん', need: 105 },
+  { name: '6だん', need: 113 },
+  { name: '7だん', need: 121 },
+  { name: '8だん', need: 129 },
+  { name: '9だん', need: 137 },
+  { name: '10だん', need: 145 }
+];
+
+// need が n 以下の最後の位の番号
+function rankIndex(n) {
+  let idx = 0;
+  for (let i = 0; i < RANKS.length; i++) {
+    if (RANKS[i].need <= n) idx = i;
+  }
+  return idx;
+}
+
+function rankText(n) {
+  const i = rankIndex(n);
+  if (i === RANKS.length - 1) {
+    return `いま ${RANKS[i].name} ・ いちばん うえ！`;
+  }
+  return `いま ${RANKS[i].name} ・ つぎの ${RANKS[i + 1].name}まで あと ${RANKS[i + 1].need - n}こ`;
+}
+
+// 記録 r でクリアした数を数える（clearedCount と同じ数え方）
+function countCleared(r) {
   return PAIRS.filter(function (p) {
-    return recOf(keyOf(p[0], p[1])).c;
+    const e = r[keyOf(p[0], p[1])];
+    return e && e.c === true;
   }).length;
+}
+
+function clearedCount() {
+  return countCleared(rec);
+}
+
+// 位が上がったときのお祝い（操作は止めない。2.5秒で消える）
+let rankupTimer = null;
+function showRankup(name) {
+  const el = document.getElementById('rankup');
+  el.textContent = `🎉 ${name}に あがった！`;
+  el.classList.add('show');
+  if (rankupTimer) clearTimeout(rankupTimer);
+  rankupTimer = setTimeout(function () {
+    el.classList.remove('show');
+    rankupTimer = null;
+  }, 2500);
 }
 
 function updateProgress() {
   const text = `クリア ${clearedCount()} / 145`;
   document.getElementById('progress').textContent = text;
   document.getElementById('table-progress').textContent = text;
+  document.getElementById('rank-info').textContent = rankText(clearedCount());
+  const p = currentPlayer();
+  if (p) {
+    document.getElementById('player-name').textContent = `${p.name}（${RANKS[rankIndex(clearedCount())].name}）`;
+  }
 }
 
 /* ---------- 19×19 の表 ---------- */
@@ -658,6 +757,7 @@ function submit() {
   const correct = Number(input) === q.a * q.b;
   const inTime = elapsed <= limitSec();
 
+  const beforeCount = clearedCount();
   const old = recOf(q.key);
   const r = { s: old.s, c: old.c, m: old.m };
   if (correct && inTime) {
@@ -670,6 +770,12 @@ function submit() {
   rec[q.key] = r;
   saveRec(data.current, rec);
   updateProgress();
+
+  // 位が上がっていたらお祝いを出す
+  const afterRank = rankIndex(clearedCount());
+  if (afterRank > rankIndex(beforeCount)) {
+    showRankup(RANKS[afterRank].name);
+  }
 
   waiting = true;
   if (correct && inTime) {
