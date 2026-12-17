@@ -232,6 +232,7 @@ button {
   <div class="row">
     <button id="btn-congrats-table">ひょうを みる</button>
     <button id="btn-congrats-players">ひとを かえる</button>
+    <button id="btn-congrats-reset">さいしょから やりなおす</button>
   </div>
 </section>
 
@@ -686,6 +687,24 @@ document.querySelectorAll('.limit-btn').forEach(function (btn) {
   });
 });
 document.getElementById('btn-settings-back').addEventListener('click', resumePractice);
+
+/* ---------- リセット ---------- */
+function resetRecord() {
+  const p = currentPlayer();
+  if (!p) return;
+  askConfirm(`${p.name}さんの きろくを ぜんぶ けして、さいしょから やりなおしますか？`, function () {
+    rec = {};
+    saveRec(data.current, rec); // 失敗してもメモリ上の記録で練習を続ける
+    lastKey = null;
+    waiting = false;
+    updateProgress();
+    show('screen-practice');
+    nextQuestion();
+  });
+}
+
+document.getElementById('btn-reset').addEventListener('click', resetRecord);
+document.getElementById('btn-congrats-reset').addEventListener('click', resetRecord);
 
 /* ---------- 確認の画面 ---------- */
 let confirmYesAction = null;
