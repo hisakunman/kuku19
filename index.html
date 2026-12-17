@@ -331,7 +331,179 @@ function addPlayer() {
   msg.textContent = '';
 }
 
-/* ---------- 選択・練習開始（仮） ---------- */
+/* ---------- 練習：出題の組み合わせ ---------- */
+// a〜19、b を a〜19 で回し、九九（a<=9 かつ b<=9）を除く → 145個
+const PAIRS = [];
+for (let a = 1; a <= 19; a++) {
+  for (let b = a; b <= 19; b++) {
+    if (a <= 9 && b <= 9) continue;
+    PAIRS.push([a, b]);
+  }
+}
+
+// 小さいほうを先にした "a-b"
+function keyOf(a, b) {
+  return a <= b ? a + '-' + b : b + '-' + a;
+}
+
+/* ---------- 練習の状態 ---------- */
+let rec = {};
+let q = null;
+let lastKey = null;
+let input = '';
+let startTime = 0;
+let waiting = false;
+
+function currentPlayer() {
+  return data.players.find(function (p) { return p.id === data.current; }) || null;
+}
+
+function recOf(key) {
+  return rec[key] || { s: 0, c: false, m: 0 };
+}
+
+function limitSec() {
+  const p = currentPlayer();
+  return p && p.limit ? p.limit : 6;
+}
+
+/* ---------- 練習：出題の選び方 ---------- */
+function pickPair() {
+  // クリアしていないものから
+  const open = PAIRS.filter(function (p) {
+    return !recOf(keyOf(p[0], p[1])).c;
+  });
+  if (open.length === 0) return null;
+  // 直前と同じものは除く（残りが1つなら除かない）
+  let pool = open;
+  if (lastKey !== null && open.length > 1) {
+    pool = open.filter(function (p) {
+      return keyOf(p[0], p[1]) !== lastKey;
+    });
+  }
+  // 「練習中」（s>0 または m>0）があれば 70% の確率でその中から
+  const practicing = pool.filter(function (p) {
+    const r = recOf(keyOf(p[0], p[1]));
+    return r.s > 0 || r.m > 0;
+  });
+  if (practicing.length > 0 && Math.random() < 0.7) {
+    return practicing[Math.floor(Math.random() * practicing.length)];
+  }
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+
+/* ---------- 練習：問題を出す ---------- */
+function nextQuestion() {
+  document.getElementById('feedback').style.display = 'none';
+  document.getElementById('keypad').style.display = '';
+  document.getElementById('result').textContent = '';
+  const pair = pickPair();
+  if (!pair) return; // ぜんぶクリア…（後で別の画面を作る）
+  let a = pair[0];
+  let b = pair[1];
+  if (Math.random() < 0.5) { const t = a; a = b; b = t; }
+  const key = keyOf(a, b);
+  q = { a: a, b: b, key: key };
+  lastKey = key;
+  input = '';
+  document.getElementById('question').textContent = a + ' × ' + b + ' =';
+  document.getElementById('answer').textContent = '?';
+  const s = recOf(key).s;
+  document.getElementById('streak').textContent = '●'.repeat(s) + '○'.repeat(3 - s);
+  startTime = performance.now();
+  waiting = false;
+}
+
+/* ---------- 練習：時間表示（100msごと） ---------- */
+setInterval(function () {
+  if (!document.getElementById('screen-practice').classList.contains('active')) return;
+  if (waiting) return;
+  const nori = limitSec() - (performance.now() - startTime) / 1000;
+  if (nori > 0) {
+    document.getElementById('timer').textContent = 'のこり ' + nori.toFixed(1) + 'びょう';
+  } else {
+    document.getElementById('timer').textContent = 'じかん オーバー';
+  }
+}, 100);
+
+/* ---------- 練習：入力 ---------- */
+function pressKey(d) {
+  if (waiting) return;
+  if (input.length >= 3) return;
+  input += d;
+  document.getElementById('answer').textContent = input === '' ? '?' : input;
+}
+
+function delKey() {
+  if (waiting) return;
+  input = input.slice(0, -1);
+  document.getElementById('answer').textContent = input === '' ? '?' : input;
+}
+
+/* ---------- 練習：判定 ---------- */
+function submit() {
+  if (waiting || input === '') return;
+  const elapsed = (performance.now() - startTime) / 1000;
+  const correct = Number(input) === q.a * q.b;
+  const inTime = elapsed <= limitSec();
+
+  const old = recOf(q.key);
+  const r = { s: old.s, c: old.c, m: old.m };
+  if (correct && inTime) {
+    r.s += 1;
+    if (r.s === 3) { r.c = true; r.s = 0; }
+  } else {
+    r.s = 0;
+    r.m += 1;
+  }
+  rec[q.key] = r;
+  saveRec(data.current, rec);
+
+  waiting = true;
+  if (correct && inTime) {
+    document.getElementById('result').textContent = r.c ? 'クリア！ もう でないよ' : 'せいかい！';
+    document.getElementById('streak').textContent = '●'.repeat(r.s) + '○'.repeat(3 - r.s);
+    setTimeout(nextQuestion, 800);
+  } else {
+    document.getElementById('keypad').style.display = 'none';
+    document.getElementById('feedback').style.display = 'block';
+    document.getElementById('fb-title').textContent = correct
+      ? 'せいかい！ でも じかん オーバー'
+      : 'ざんねん！ こたえは ' + (q.a * q.b);
+    document.getElementById('tip').textContent = '';
+  }
+}
+
+/* ---------- 練習：イベント ---------- */
+document.querySelectorAll('.key').forEach(function (btn) {
+  btn.addEventListener('click', function () { pressKey(btn.dataset.key); });
+});
+document.getElementById('key-del').addEventListener('click', delKey);
+document.getElementById('key-ok').addEventListener('click', submit);
+document.getElementById('btn-next').addEventListener('click', nextQuestion);
+
+// キーボード：練習画面のときだけ働く
+document.addEventListener('keydown', function (e) {
+  if (!document.getElementById('screen-practice').classList.contains('active')) return;
+  if (e.target && e.target.tagName === 'INPUT') return;
+  if (document.getElementById('confirm').classList.contains('open')) return;
+  if (/^[0-9]$/.test(e.key)) {
+    e.preventDefault();
+    pressKey(e.key);
+  } else if (e.key === 'Backspace') {
+    e.preventDefault();
+    delKey();
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    if (document.getElementById('feedback').style.display === 'block') {
+      nextQuestion();
+    } else {
+      submit();
+    }
+  }
+});
+
+/* ---------- 選択・練習開始 ---------- */
 function pickPlayer(id) {
   data.current = id;
   savePlayers();
@@ -339,10 +511,18 @@ function pickPlayer(id) {
 }
 
 function startPractice() {
-  const p = data.players.find(function (p) { return p.id === data.current; });
-  if (!p) return;
-  document.getElementById('player-name').textContent = p.name;
+  if (!currentPlayer()) return;
+  rec = loadRec(data.current);
+  document.getElementById('player-name').textContent = currentPlayer().name;
+  lastKey = null;
   show('screen-practice');
+  nextQuestion();
+}
+
+// ここまでで使わない（表などの画面から練習にもどるとき用）
+function resumePractice() {
+  show('screen-practice');
+  if (!waiting) startTime = performance.now(); // よそを見ていた時間を数えない
 }
 
 /* ---------- 確認の画面 ---------- */
