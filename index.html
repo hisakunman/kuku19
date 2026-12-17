@@ -71,6 +71,9 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
 }
 
 #screen-players h1 { font-size: 24px; text-align: center; color: #e07000; }
+#player-guide { text-align: center; font-size: 18px; font-weight: bold; color: #333; margin: 4px 0 10px; }
+#player-msg { color: #d33; font-size: 15px; min-height: 1.2em; margin: 4px 0; }
+#btn-add { font-size: 14px; padding: 6px 10px; min-height: 36px; background: #f4f4f4; color: #666; border: 1px solid #ccc; flex: 0 0 auto; align-self: center; }
 .player-row { display: flex; gap: 8px; margin: 6px 0; }
 .player-pick { flex: 1; font-size: 22px; }
 .player-pick.last { border: 3px solid #ff9f1c; }
@@ -319,6 +322,7 @@ button.pressed { transform: scale(0.95); filter: brightness(0.85); }
 <!-- 1. ひとを えらぶ -->
 <section class="screen" id="screen-players">
   <h1>19×19 かけざん れんしゅう</h1>
+  <p id="player-guide"></p>
   <div class="row">
     <input type="text" id="new-name" maxlength="6" placeholder="なまえ">
     <button id="btn-add">とうろく</button>
@@ -532,6 +536,8 @@ function renderPlayers() {
     row.appendChild(del);
     list.appendChild(row);
   }
+  document.getElementById('player-guide').textContent =
+    data.players.length === 0 ? 'なまえを とうろくしてください' : 'なまえを おして スタート';
 }
 
 /* ---------- 登録 ---------- */
